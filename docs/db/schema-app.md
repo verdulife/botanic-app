@@ -26,7 +26,7 @@ Toda tabla tiene RLS activa. La forma de cada política:
 - **`categories`** — solo lectura pública. Se llena por migración.
 - **`listings`** — se lee lo activo o lo propio; escribir, solo lo propio. Un anuncio `reserved`, `sold` o `deleted` deja de ser visible para los demás sin borrarse.
 - **`listing_images`** — lectura ligada al anuncio padre; escritura, solo el dueño.
-- **`waitlist`** — únicamente `INSERT` para anónimos. No hay lectura directa: el total se expone por la vista `waitlist_count`.
+- **`waitlist`** — únicamente `INSERT` para anónimos. No hay lectura directa: el total se expone por la función `waitlist_total()`.
 
 ## Índices
 

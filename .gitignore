@@ -33,3 +33,4 @@ vite.config.ts.timestamp-*
 
 # Local AI runtime state
 .atl/
+.env*
