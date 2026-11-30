@@ -20,30 +20,47 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Los dos golpes van contra objetos reales del esquema: si un nombre
-          # o una firma cambia, esto falla en vez de fingir que el proyecto
-          # sigue vivo. Al tocar `waitlist_total()` o `waitlist`, se toca aquí.
-          api() {
-            curl -fsS --max-time 25 --retry 2 --retry-all-errors \
-              -H "apikey: $SUPABASE_ANON_KEY" \
-              -H "Content-Type: application/json" \
-              "$@"
+          # Los dos golpes van contra objetos reales del esquema: si un nombre,
+          # una firma o un privilegio cambia, esto falla en vez de fingir que
+          # el proyecto sigue vivo. Al tocar `waitlist_total()` o `listings`,
+          # se toca aquí.
+          #
+          # No se usa `curl -f` a propósito: el cuerpo y el status se imprimen
+          # siempre, también cuando falla, para no volver a depurar a ciegas.
+          step() {
+            local label="$1"; shift
+            local body code
+            body="$(mktemp)"
+            # `--retry` repite el `-w`, así que el status válido es el último.
+            code="$(curl -sS --max-time 25 --retry 2 --retry-all-errors \
+                      -H "apikey: $SUPABASE_ANON_KEY" \
+                      -H "Content-Type: application/json" \
+                      -o "$body" -w '%{http_code}' "$@" || true)"
+            code="${code: -3}"
+            [ -n "$code" ] || code="000"
+            echo "$label: HTTP $code $(cat "$body")" >&2
+            if [ "$code" != "200" ]; then
+              echo "::error::$label: HTTP $code" >&2
+              rm -f "$body"
+              return 1
+            fi
+            cat "$body"
+            rm -f "$body"
           }
 
           # Query 1: función `waitlist_total()` -> recuento real vía RPC.
           # Sustituye a la vista `waitlist_count`, eliminada por el linter de
           # seguridad (0010: vista con SECURITY DEFINER).
-          BODY1="$(api -X POST -d '{}' "$SUPABASE_URL/rest/v1/rpc/waitlist_total")"
-          echo "query1: $BODY1"
+          BODY1="$(step query1 -X POST -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/waitlist_total")" || exit 1
           echo "$BODY1" | grep -qE '^[0-9]+$' || {
             echo "::error::respuesta inesperada en query1: $BODY1"
             exit 1
           }
 
-          # Query 2: tabla `waitlist` bajo RLS (sin política de SELECT para
-          # anon) -> 200 con lista vacía, y una query real a la DB.
-          BODY2="$(api "$SUPABASE_URL/rest/v1/waitlist?select=id&limit=1")"
-          echo "query2: $BODY2"
+          # Query 2: tabla pública `listings` -> lectura real bajo RLS.
+          # `waitlist` no vale: solo concede INSERT a `anon` (401 a propósito).
+          BODY2="$(step query2 "$SUPABASE_URL/rest/v1/listings?select=id&limit=1")" || exit 1
           echo "$BODY2" | grep -qE '^\[.*\]$' || {
             echo "::error::respuesta inesperada en query2: $BODY2"
             exit 1
