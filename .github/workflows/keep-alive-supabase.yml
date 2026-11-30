@@ -20,24 +20,31 @@ jobs:
         run: |
           set -euo pipefail
 
-          q() {
+          # Los dos golpes van contra objetos reales del esquema: si un nombre
+          # o una firma cambia, esto falla en vez de fingir que el proyecto
+          # sigue vivo. Al tocar `waitlist_total()` o `waitlist`, se toca aquí.
+          api() {
             curl -fsS --max-time 25 --retry 2 --retry-all-errors \
               -H "apikey: $SUPABASE_ANON_KEY" \
-              "$SUPABASE_URL/rest/v1/waitlist_count?$1"
+              -H "Content-Type: application/json" \
+              "$@"
           }
 
-          # Query 1: total de apuntes -> query real a la DB
-          BODY1="$(q "select=total")"
+          # Query 1: función `waitlist_total()` -> recuento real vía RPC.
+          # Sustituye a la vista `waitlist_count`, eliminada por el linter de
+          # seguridad (0010: vista con SECURITY DEFINER).
+          BODY1="$(api -X POST -d '{}' "$SUPABASE_URL/rest/v1/rpc/waitlist_total")"
           echo "query1: $BODY1"
-          echo "$BODY1" | grep -q '"total"' || {
+          echo "$BODY1" | grep -qE '^[0-9]+$' || {
             echo "::error::respuesta inesperada en query1: $BODY1"
             exit 1
           }
 
-          # Query 2: misma vista, proyección con límite -> otra query real
-          BODY2="$(q "select=total&limit=1")"
+          # Query 2: tabla `waitlist` bajo RLS (sin política de SELECT para
+          # anon) -> 200 con lista vacía, y una query real a la DB.
+          BODY2="$(api "$SUPABASE_URL/rest/v1/waitlist?select=id&limit=1")"
           echo "query2: $BODY2"
-          echo "$BODY2" | grep -q '"total"' || {
+          echo "$BODY2" | grep -qE '^\[.*\]$' || {
             echo "::error::respuesta inesperada en query2: $BODY2"
             exit 1
           }
