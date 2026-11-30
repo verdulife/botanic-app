@@ -71,12 +71,8 @@ async function sendAdminNotification(email: string, now: string, total: number) 
 
 async function getWaitlistTotal(): Promise<number> {
 	try {
-		// `src/lib/supabase/types.ts` se genera del esquema remoto y todavía no conoce
-		// `waitlist_total()`; el casteo desaparece al regenerar los tipos.
-		const client = supabase as unknown as {
-			rpc: (fn: string) => PromiseLike<{ data: unknown }>;
-		};
-		const { data } = await client.rpc("waitlist_total");
+		const { data, error } = await supabase.rpc("waitlist_total");
+		if (error) throw error;
 		return typeof data === "number" ? data : 0;
 	} catch (err) {
 		console.warn("[waitlist] Error al obtener total:", err);

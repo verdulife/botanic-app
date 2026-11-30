@@ -211,12 +211,7 @@ export type Database = {
 			};
 		};
 		Views: {
-			waitlist_count: {
-				Row: {
-					total: number | null;
-				};
-				Relationships: [];
-			};
+			[_ in never]: never;
 		};
 		Functions: {
 			get_waitlist_position: {
@@ -226,6 +221,10 @@ export type Database = {
 			join_waitlist: {
 				Args: { p_email: string; p_rate_key: string };
 				Returns: { wait_position: number; token: string }[];
+			};
+			waitlist_total: {
+				Args: Record<PropertyKey, never>;
+				Returns: number;
 			};
 		};
 		Enums: {
